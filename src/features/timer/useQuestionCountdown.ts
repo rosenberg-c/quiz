@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { readTimerDuration, type TimerDuration } from "./timer-preference";
+import type { TimerDuration } from "./timer-preference";
 
 type Countdown = {
   questionKey: string | number | null;
+  duration: TimerDuration;
   remainingSeconds: number | null;
   expired: boolean;
 };
@@ -16,13 +17,25 @@ type ActiveCountdown = {
 export function useQuestionCountdown(
   questionKey: string | number | null,
   onExpire: () => void,
-  duration?: TimerDuration,
+  duration: TimerDuration,
 ): { remainingSeconds: number | null; expired: boolean; stop: () => boolean } {
   const [countdown, setCountdown] = useState<Countdown>({
-    questionKey: null,
-    remainingSeconds: null,
+    questionKey,
+    duration,
+    remainingSeconds: questionKey === null ? null : duration,
     expired: false,
   });
+  if (
+    countdown.questionKey !== questionKey ||
+    countdown.duration !== duration
+  ) {
+    setCountdown({
+      questionKey,
+      duration,
+      remainingSeconds: questionKey === null ? null : duration,
+      expired: false,
+    });
+  }
   const active = useRef<ActiveCountdown | null>(null);
   const onExpireRef = useRef(onExpire);
   useEffect(() => {
@@ -63,8 +76,7 @@ export function useQuestionCountdown(
       return;
     }
 
-    const seconds = duration ?? readTimerDuration();
-    const deadline = Date.now() + seconds * 1000;
+    const deadline = Date.now() + duration * 1000;
     const tick = () => {
       const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
       if (remaining === 0) {
@@ -79,7 +91,6 @@ export function useQuestionCountdown(
     };
     const interval = setInterval(tick, 100);
     active.current = { deadline, interval };
-    setCountdown({ questionKey, remainingSeconds: seconds, expired: false });
 
     return () => {
       clearInterval(interval);
@@ -88,9 +99,8 @@ export function useQuestionCountdown(
   }, [questionKey, duration, expire]);
 
   return {
-    remainingSeconds:
-      countdown.questionKey === questionKey ? countdown.remainingSeconds : null,
-    expired: countdown.questionKey === questionKey && countdown.expired,
+    remainingSeconds: countdown.remainingSeconds,
+    expired: countdown.expired,
     stop,
   };
 }

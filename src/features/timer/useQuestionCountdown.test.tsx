@@ -21,7 +21,7 @@ let timer: Timer;
 let host: HTMLElement;
 const onExpire = vi.fn();
 
-function Probe({ id, duration }: { id: string | null; duration?: 3 | 5 | 7 }) {
+function Probe({ id, duration }: { id: string | null; duration: 3 | 5 | 7 }) {
   const value = useQuestionCountdown(id, onExpire, duration);
   useEffect(() => {
     timer = value;
@@ -29,7 +29,7 @@ function Probe({ id, duration }: { id: string | null; duration?: 3 | 5 | 7 }) {
   return null;
 }
 
-function render(questionKey: string | null, duration?: 3 | 5 | 7): void {
+function render(questionKey: string | null, duration: 3 | 5 | 7): void {
   act(() => root?.render(<Probe id={questionKey} duration={duration} />));
 }
 
@@ -58,22 +58,21 @@ afterEach(() => {
 });
 
 describe("useQuestionCountdown", () => {
-  it("starts from the saved duration and counts elapsed seconds, not renders", () => {
-    localStorage.setItem(TIMER_STORAGE_KEY, "5");
-    render("first");
+  it("starts immediately from the supplied duration and counts elapsed seconds, not renders", () => {
+    render("first", 5);
     expect(timer.remainingSeconds).toBe(5);
     expect(timer.expired).toBe(false);
 
     advance(1001);
     expect(timer.remainingSeconds).toBe(4);
-    render("first");
+    render("first", 5);
     expect(timer.remainingSeconds).toBe(4);
     advance(2999);
     expect(timer.remainingSeconds).toBe(1);
     expect(onExpire).not.toHaveBeenCalled();
   });
 
-  it("uses the round's captured duration despite a changed preference", () => {
+  it("uses the supplied duration rather than the saved preference", () => {
     localStorage.setItem(TIMER_STORAGE_KEY, "7");
     render("first", 3);
     expect(timer.remainingSeconds).toBe(3);
@@ -85,8 +84,7 @@ describe("useQuestionCountdown", () => {
   });
 
   it("stops on selection and never expires after stopping", () => {
-    localStorage.setItem(TIMER_STORAGE_KEY, "3");
-    render("first");
+    render("first", 3);
     advance(1000);
     expect(timer.remainingSeconds).toBe(2);
     expect(timer.stop()).toBe(true);
@@ -98,8 +96,7 @@ describe("useQuestionCountdown", () => {
   });
 
   it("expires exactly once at the deadline", () => {
-    localStorage.setItem(TIMER_STORAGE_KEY, "3");
-    render("first");
+    render("first", 3);
     advance(2999);
     expect(timer.remainingSeconds).toBe(1);
     expect(onExpire).not.toHaveBeenCalled();
@@ -113,8 +110,7 @@ describe("useQuestionCountdown", () => {
   });
 
   it("rejects a selection at the deadline even before the next timer tick", () => {
-    localStorage.setItem(TIMER_STORAGE_KEY, "3");
-    render("first");
+    render("first", 3);
     // Move the clock independently of the interval to simulate an event at the deadline.
     vi.setSystemTime(new Date("2026-01-01T00:00:03Z"));
     act(() => expect(timer.stop()).toBe(false));
@@ -125,26 +121,31 @@ describe("useQuestionCountdown", () => {
     expect(onExpire).toHaveBeenCalledTimes(1);
   });
 
-  it("takes a new preference snapshot for each question and cleans up old timers", () => {
-    localStorage.setItem(TIMER_STORAGE_KEY, "3");
-    render("first");
+  it("restarts for a new duration or question and cleans up old timers", () => {
+    render("first", 3);
     advance(1000);
-    localStorage.setItem(TIMER_STORAGE_KEY, "7");
-    render("first");
+    render("first", 3);
     expect(timer.remainingSeconds).toBe(2);
-    render("second");
+    render("first", 7);
+    expect(timer.remainingSeconds).toBe(7);
+    advance(1000);
+    expect(timer.remainingSeconds).toBe(6);
+    render("second", 7);
     expect(timer.remainingSeconds).toBe(7);
     advance(3000);
     expect(timer.remainingSeconds).toBe(4);
     expect(onExpire).not.toHaveBeenCalled();
-    render(null);
+    render(null, 7);
     expect(timer.remainingSeconds).toBeNull();
     advance(10_000);
     expect(onExpire).not.toHaveBeenCalled();
+    render("second", 3);
+    expect(timer.remainingSeconds).toBe(3);
+    expect(timer.expired).toBe(false);
   });
 
   it("cleans up the interval on unmount", () => {
-    render("first");
+    render("first", 3);
     act(() => root?.unmount());
     root = undefined;
     advance(20_000);
